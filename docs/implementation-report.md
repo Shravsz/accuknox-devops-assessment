@@ -35,7 +35,7 @@ Only AccuKnox Problem Statement 1 is implemented. Original Wisecow source, READM
 ## Not yet verified
 
 - Kubernetes server-side API validation against a running cluster.
-- The new Kind workflow has passed static actionlint validation but has not run remotely yet; no live Kind, TLS, or CD results are claimed here.
+- [Initial Kind run 48110811004](https://github.com/Shravsz/accuknox-devops-assessment/actions/runs/48110811004) created a v1.35.0 node; deployed the published baseline image with a Ready Pod and Service endpoint; passed three HTTP requests, certificate verification, and trusted HTTPS; and used the CD poller to pull/load a newer CI image and complete a rollout. The final immediate post-rollout HTTPS request returned HTTP 503, so the overall run **failed**. A bounded retry was added for asynchronous Ingress endpoint propagation; a complete rerun is pending.
 - Minikube startup and live Kubernetes rollout.
 - Ingress/TLS HTTPS behavior.
 - GHCR package-version API inspection returned HTTP 403 because the local token lacks `read:packages`. This does not block anonymous pull of the published image.
@@ -47,7 +47,7 @@ Only AccuKnox Problem Statement 1 is implemented. Original Wisecow source, READM
 
 Available RAM was 1.5 GiB on the latest check, below the 4 GiB safety threshold before Minikube startup. GHCR pulls work anonymously at present; if package visibility changes, use secure `gh auth refresh -s read:packages` without sharing the token. Live Kubernetes, TLS Ingress, and CD cannot be demonstrated until the cluster is running. The user-created repository is already public; no visibility change was made.
 
-The hosted Kind workflow is an alternative for integration evidence while local Minikube is memory-blocked. Its Ingress NGINX controller is pinned to v1.15.1 and used only in the temporary test cluster; upstream has archived that controller repository, so it is not presented as a production ingress strategy.
+The hosted Kind workflow is an alternative for integration evidence while local Minikube is memory-blocked. Its Ingress NGINX controller is pinned to v1.15.1 and used only in the temporary test cluster; upstream has archived that controller repository, so it is not presented as a production ingress strategy. The temporary cluster was deleted by the workflow cleanup step after the failed run.
 
 ## Evidence to add before submission
 

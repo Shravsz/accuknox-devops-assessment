@@ -53,7 +53,7 @@ jobs:
         if: failure()
         run: |
           kubectl get nodes -o wide || true
-          kubectl -n wisecow get deployment,pods,service,endpoints,ingress -o wide || true
+          kubectl -n wisecow get deployment,pods,service,endpointslice,ingress -o wide || true
           kubectl -n wisecow describe deployment wisecow || true
           kubectl -n wisecow logs deployment/wisecow --tail=80 || true
           kubectl -n ingress-nginx get pods -o wide || true

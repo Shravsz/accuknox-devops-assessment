@@ -30,11 +30,36 @@ check_response() {
   [[ "$response" == *'<pre>'* && "$response" == *'(__)'* ]]
 }
 
+wait_https_response() {
+  local response
+  for attempt in {1..30}; do
+    if response="$(curl --noproxy '*' --fail --silent --max-time 5 \
+      --cacert "$TLS_DIR/wisecow.crt" --resolve wisecow.local:18443:127.0.0.1 \
+      https://wisecow.local:18443/)" && check_response "$response"; then
+      return 0
+    fi
+    sleep 2
+  done
+  echo 'HTTPS did not return Wisecow content within 60 seconds.' >&2
+  return 1
+}
+
 check_service() {
   kubectl -n wisecow rollout status deployment/wisecow --timeout=180s
   kubectl -n wisecow wait --for=condition=Ready pod -l app.kubernetes.io/name=wisecow --timeout=180s
-  kubectl -n wisecow get deployment,pods,service,endpoints -o wide
-  test -n "$(kubectl -n wisecow get endpoints wisecow -o jsonpath='{.subsets[0].addresses[0].ip}')"
+  kubectl -n wisecow get deployment,pods,service -o wide
+  local pod_ip endpoint_ip
+  pod_ip="$(kubectl -n wisecow get pods -l app.kubernetes.io/name=wisecow \
+    -o jsonpath='{.items[0].status.podIP}')"
+  for attempt in {1..30}; do
+    endpoint_ip="$(kubectl -n wisecow get endpointslice \
+      -l kubernetes.io/service-name=wisecow \
+      -o jsonpath='{.items[0].endpoints[0].addresses[0]}')"
+    [[ -n "$pod_ip" && "$endpoint_ip" == "$pod_ip" ]] && break
+    sleep 1
+  done
+  kubectl -n wisecow get endpointslice -l kubernetes.io/service-name=wisecow -o wide
+  test "$endpoint_ip" = "$pod_ip"
   test "$(kubectl -n wisecow get service wisecow -o jsonpath='{.spec.ports[0].port}')" = 4499
   test "$(kubectl -n wisecow exec deployment/wisecow -- id -u)" = 10001
 }
@@ -92,9 +117,7 @@ done
 test "$(curl --noproxy '*' --fail --silent --show-error \
   --cacert "$TLS_DIR/wisecow.crt" --resolve wisecow.local:18443:127.0.0.1 \
   https://wisecow.local:18443/healthz)" = ok
-check_response "$(curl --noproxy '*' --fail --silent --show-error \
-  --cacert "$TLS_DIR/wisecow.crt" --resolve wisecow.local:18443:127.0.0.1 \
-  https://wisecow.local:18443/)"
+wait_https_response
 echo 'Trusted HTTPS Ingress response passed'
 
 echo "Polling successful CI and deploying new image $TARGET_IMAGE"
@@ -104,9 +127,7 @@ NEW_POD_UID="$(kubectl -n wisecow get pods -l app.kubernetes.io/name=wisecow -o 
 [[ -n "$NEW_POD_UID" && "$NEW_POD_UID" != "$BASE_POD_UID" ]]
 test "$(<"$XDG_STATE_HOME/wisecow-cd/deployed-sha")" = "$TARGET_SHA"
 check_service
-check_response "$(curl --noproxy '*' --fail --silent --show-error \
-  --cacert "$TLS_DIR/wisecow.crt" --resolve wisecow.local:18443:127.0.0.1 \
-  https://wisecow.local:18443/)"
+wait_https_response
 echo 'Post-rollout trusted HTTPS response passed'
 
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then

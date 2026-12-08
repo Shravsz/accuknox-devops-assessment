@@ -27,3 +27,7 @@ Confirm repository Actions are enabled and the workflow has `packages: write`. I
 ## Local CD does not run
 
 Check `systemctl --user status wisecow-cd.timer`, `journalctl --user -u wisecow-cd.service -n 50`, `gh auth status`, `gh auth refresh -s read:packages`, and `minikube status`. The user timer is active only during a normal user session unless lingering is explicitly enabled; this project does not enable lingering automatically. Run `./scripts/cd-poll.sh` manually to inspect one poll.
+
+## Temporary Kind test returns HTTP 503 just after a rollout
+
+The Service EndpointSlice and Ingress controller update asynchronously. A Ready Pod and successful `kubectl rollout status` do not guarantee that the next request through Ingress will succeed instantly. The integration script waits up to one minute for the new Pod IP to appear in the EndpointSlice and for trusted HTTPS to return Wisecow content. Check the workflow's safe diagnostics and the Ingress controller Pod if that bound is exceeded. A failed run is not evidence of a successful HTTPS test.
