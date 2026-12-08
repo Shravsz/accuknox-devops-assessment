@@ -22,8 +22,12 @@ DOCKER_CONFIG_DIR="$(mktemp -d)"
 cleanup() { rm -f "$DOCKER_CONFIG_DIR/config.json"; rmdir "$DOCKER_CONFIG_DIR"; }
 trap cleanup EXIT
 export DOCKER_CONFIG="$DOCKER_CONFIG_DIR"
-gh auth token | docker login ghcr.io --username Shravsz --password-stdin >/dev/null
-docker pull "$TAG"
+if ! docker pull "$TAG"; then
+  # Private GHCR packages need read:packages; keep credentials out of the
+  # user's normal Docker config and avoid login for public images.
+  gh auth token | docker login ghcr.io --username Shravsz --password-stdin >/dev/null
+  docker pull "$TAG"
+fi
 minikube image load "$TAG"
 kubectl -n wisecow set image deployment/wisecow "wisecow=$TAG"
 kubectl -n wisecow rollout status deployment/wisecow --timeout=180s

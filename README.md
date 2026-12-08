@@ -18,13 +18,13 @@ flowchart LR
   I --> F
 ```
 
-The poller is a real, pull-based continuous deployment design for a local cluster: every five minutes it checks successful builds and updates the running Deployment. It works only while this laptop, Minikube, user timer, Docker access, and GitHub authentication are available. It is **not activated or verified yet**. No GitHub-hosted runner can directly reach a private laptop cluster without a tunnel or local agent.
+The poller is a pull-based continuous deployment design for a local cluster: every five minutes it checks successful builds and updates the running Deployment. It works only while this laptop, Minikube, user timer, Docker access, and GitHub authentication are available. It is **not activated or verified yet**. No GitHub-hosted runner can directly reach a private laptop cluster without a tunnel or local agent.
 
 ## Prerequisites
 
 - Ubuntu x86-64, Docker daemon usable by your user, Git, `kubectl`, Minikube, `gh`, OpenSSL, and `curl`.
 - At least 4 GiB **available** RAM before starting Minikube. At the latest check, only 1.3 GiB was available, so do not start it yet.
-- A private GitHub repository named `Shravsz/accuknox-devops-assessment` after explicit approval. `gh auth status` currently succeeds on the host. Do not put tokens into files or chat.
+- The existing [GitHub repository](https://github.com/Shravsz/accuknox-devops-assessment), which GitHub currently reports as **public**. Its visibility was not changed. `gh auth status` succeeds on the host. Do not put tokens into files or chat.
 
 ### Minikube installation (host terminal)
 
@@ -71,9 +71,9 @@ The TLS script creates a 30-day self-signed certificate for `wisecow.local` with
 
 ## CI and local continuous deployment
 
-The workflow at `.github/workflows/ci.yml` builds and tests on pull requests and main pushes. Successful main builds publish `ghcr.io/shravsz/accuknox-devops-assessment:sha-<40-character-commit>` using the built-in `GITHUB_TOKEN` with `packages: write`. It does not publish on pull requests. A private repository's GHCR package can remain private.
+The workflow at `.github/workflows/ci.yml` builds and tests on pull requests and main pushes. Successful main builds publish `ghcr.io/shravsz/accuknox-devops-assessment:sha-<40-character-commit>` using the built-in `GITHUB_TOKEN` with `packages: write`. It does not publish on pull requests. [Initial run 48106000636](https://github.com/Shravsz/accuknox-devops-assessment/actions/runs/48106000636) passed both build-and-test and publish jobs for commit `fd009f85c37e8d1d07274a7f10a3f06e04ea3682`. That exact GHCR image was independently pulled anonymously and passed the local smoke test. The package-version API still denies the local `gh` token because it lacks `read:packages`, but this does not block anonymous pulls while this package remains public.
 
-To activate local CD **after** the remote exists, `gh auth status` succeeds, Minikube is running, and the first image was published:
+To activate local CD **after** Minikube is running, GHCR access works, and you approve installation of a persistent user timer:
 
 ```bash
 gh auth refresh -s read:packages
@@ -84,7 +84,7 @@ systemctl --user enable --now wisecow-cd.timer
 systemctl --user list-timers wisecow-cd.timer
 ```
 
-The poller (`scripts/cd-poll.sh`) uses a temporary Docker credential directory, pulls an immutable commit tag, loads it into Minikube, waits for rollout success, and records the deployed commit locally. No GitHub-hosted workflow receives kubeconfig. Check `journalctl --user -u wisecow-cd.service -n 50` for results. This timer is provided but has **not** been activated.
+The poller (`scripts/cd-poll.sh`) uses a temporary Docker configuration directory, tries an anonymous pull first, and uses a short-lived `gh` token only if a package requires login. It loads an immutable commit tag into Minikube, waits for rollout success, and records the deployed commit locally. No GitHub-hosted workflow receives kubeconfig. Check `journalctl --user -u wisecow-cd.service -n 50` for results. This timer is provided but has **not** been activated.
 
 ## Project documents
 
@@ -93,4 +93,4 @@ The poller (`scripts/cd-poll.sh`) uses a temporary Docker credential directory, 
 - [Implementation and test report](docs/implementation-report.md)
 - [Final submission and screenshot checklist](docs/submission-checklist.md)
 
-Do not commit the original assessment PDF, credentials, kubeconfig, or TLS private key. Review `git status --short` and `git diff --cached` before each commit. The PDF itself conflicts on whether the final repository is private or public; the agreed approach is private during development and public only after explicit final approval.
+Do not commit the original assessment PDF, credentials, kubeconfig, or TLS private key. Review `git status --short` and `git diff --cached` before each commit. The PDF itself conflicts on whether the final repository is private or public; the existing user-created repository is public, and this project does not change its visibility.

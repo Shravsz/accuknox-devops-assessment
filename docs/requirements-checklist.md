@@ -10,8 +10,9 @@ Source: local AccuKnox assessment PDF. Problem Statement 2 is outside scope.
 - [x] Provide a GitHub Actions workflow that builds and pushes an image after commits to main.
 - [x] Verify Docker image build and runtime on the host (three repeated requests, cow, health, UID, logs).
 - [ ] Verify Kubernetes deployment and Service reachability on Minikube.
-- [ ] Verify a successful GitHub Actions run and GHCR image push.
-- [ ] Create a remote GitHub repository after approval.
+- [x] Verify a successful GitHub Actions build/test and publish job on `main` (run 48106000636).
+- [x] Independently pull the GHCR commit-tagged image anonymously and pass the repeated-request container smoke test.
+- [x] Push to the existing user-created GitHub repository; remote ref and file listing verified.
 
 ## Challenge goals
 
@@ -26,5 +27,5 @@ Source: local AccuKnox assessment PDF. Problem Statement 2 is outside scope.
 - [x] Keep the original assessment PDF out of Git and Docker build context (Git ignore checked; Docker build context small).
 - [x] Exclude credentials, kubeconfig, and private key material.
 - [ ] Decide final repository visibility with the assessor: PDF says both private and public.
-- [ ] Publish remote repository only after user approval.
+- [x] Push to the existing repository with explicit user authorization; visibility was not changed (GitHub reports public).
 - [ ] Supply actual CI, deployment, HTTP, and HTTPS evidence.
