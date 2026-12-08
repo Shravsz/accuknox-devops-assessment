@@ -2,7 +2,9 @@
 
 Complete the remaining cluster items after the laptop has at least 4 GiB **available** RAM. Minikube is installed and the user-created remote is connected. Keep screenshots free of tokens, private keys, kubeconfig, and other secrets.
 
-The separate GitHub-hosted Kind workflow can provide Kubernetes integration evidence without starting local Minikube. Capture its successful run and job summary if it passes. Its temporary cluster does not replace a persistent deployment demonstration.
+The separate GitHub-hosted Kind workflow provides Kubernetes integration evidence without starting local Minikube. Capture [successful run 48111788040](https://github.com/Shravsz/accuknox-devops-assessment/actions/runs/48111788040) and its job summary: Ready node, Deployment/Pod/Service/EndpointSlice, HTTP requests, certificate trust and hostname, HTTPS response, actual CI-image update, new Pod, post-rollout HTTPS response, and cluster cleanup. Its temporary cluster does not replace a persistent deployment demonstration.
+
+- [x] Capture the successful hosted Kind run and CI-image rollout evidence.
 
 - [x] Install the checksum-verified Minikube binary and record `minikube version` (v1.39.0).
 - [ ] Start Minikube, enable the ingress add-on, and record `kubectl get nodes -o wide`.
