@@ -1,8 +1,8 @@
 # Final submission checklist and evidence
 
-Complete the remaining items after the laptop has at least 4 GiB **available** RAM and Minikube is installed. The user-created remote is already connected. Keep screenshots free of tokens, private keys, kubeconfig, and other secrets.
+Complete the remaining cluster items after the laptop has at least 4 GiB **available** RAM. Minikube is installed and the user-created remote is connected. Keep screenshots free of tokens, private keys, kubeconfig, and other secrets.
 
-- [ ] Install the checksum-verified Minikube binary and record `minikube version`.
+- [x] Install the checksum-verified Minikube binary and record `minikube version` (v1.39.0).
 - [ ] Start Minikube, enable the ingress add-on, and record `kubectl get nodes -o wide`.
 - [ ] Run `./scripts/deploy-local.sh wisecow:local`; capture pods Ready, Deployment rollout, Service and endpoints.
 - [ ] Use a port-forward to capture an actual HTTP response with the ASCII cow; capture `kubectl -n wisecow logs deployment/wisecow`.

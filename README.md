@@ -23,20 +23,14 @@ The poller is a pull-based continuous deployment design for a local cluster: eve
 ## Prerequisites
 
 - Ubuntu x86-64, Docker daemon usable by your user, Git, `kubectl`, Minikube, `gh`, OpenSSL, and `curl`.
-- At least 4 GiB **available** RAM before starting Minikube. At the latest check, only 1.3 GiB was available, so do not start it yet.
+- At least 4 GiB **available** RAM before starting Minikube. At the latest check, only 1.5 GiB was available, so do not start it yet.
 - The existing [GitHub repository](https://github.com/Shravsz/accuknox-devops-assessment), which GitHub currently reports as **public**. Its visibility was not changed. `gh auth status` succeeds on the host. Do not put tokens into files or chat.
 
-### Minikube installation (host terminal)
+### Minikube installation
 
-Minikube v1.39.0 was downloaded to `/tmp/minikube-linux-amd64-v1.39.0` and its SHA256 was verified against the matching official checksum. It is not installed yet. To install the verified binary in your normal Ubuntu terminal, authorize this command yourself:
+Minikube v1.39.0 was downloaded from the official release, its SHA256 was verified against the matching official checksum, and it was installed without sudo at `~/.local/bin/minikube`. A fresh login shell found it and reported v1.39.0. If your existing terminal does not find it, open a new terminal or run `export PATH="$HOME/.local/bin:$PATH"` there. No cluster was started because RAM is insufficient.
 
-```bash
-printf '%s  %s\n' 'b738496da01be06bbaf80c688f57ce25acd3849fbb518155f3a88e03ef555aa4' /tmp/minikube-linux-amd64-v1.39.0 | sha256sum --check
-sudo install -o root -g root -m 0755 /tmp/minikube-linux-amd64-v1.39.0 /usr/local/bin/minikube
-minikube version
-```
-
-Stop if the checksum fails. Minikube itself must not be started until enough memory is available.
+Minikube itself must not be started until enough memory is available.
 
 ## Local image and test
 

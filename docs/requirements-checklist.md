@@ -12,6 +12,7 @@ Source: local AccuKnox assessment PDF. Problem Statement 2 is outside scope.
 - [ ] Verify Kubernetes deployment and Service reachability on Minikube.
 - [x] Verify a successful GitHub Actions build/test and publish job on `main` (run 48106000636).
 - [x] Independently pull the GHCR commit-tagged image anonymously and pass the repeated-request container smoke test.
+- [x] Install official checksum-verified Minikube v1.39.0 in the user-local bin directory (cluster not started).
 - [x] Push to the existing user-created GitHub repository; remote ref and file listing verified.
 
 ## Challenge goals

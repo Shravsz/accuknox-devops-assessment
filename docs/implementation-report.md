@@ -27,14 +27,14 @@ Only AccuKnox Problem Statement 1 is implemented. Original Wisecow source, READM
 - The user-created repository was verified empty, configured as `origin`, and initial commit `fd009f85c37e8d1d07274a7f10a3f06e04ea3682` pushed to `main`. GitHub's file listing and remote ref confirmed the push. GitHub reported the repository as public; its visibility was not changed.
 - [GitHub Actions run 48106000636](https://github.com/Shravsz/accuknox-devops-assessment/actions/runs/48106000636) completed successfully: both `build-and-test` and `publish` jobs passed for that commit.
 - The published `sha-fd009f85c37e8d1d07274a7f10a3f06e04ea3682` GHCR image was anonymously readable, pulled, and passed the same repeated-HTTP, health, UID and logs smoke test. Pull digest: `sha256:70c5e22b3b5a8df283e33f0c85df2a80b0f2d8e949c78c036872070fa6e2783b`.
-- Official Minikube v1.39.0 Linux AMD64 binary and checksum were downloaded. Binary SHA256 matched the official checksum `b738496da01be06bbaf80c688f57ce25acd3849fbb518155f3a88e03ef555aa4`. Installation is pending a manual sudo command.
+- Official Minikube v1.39.0 Linux AMD64 binary and checksum were downloaded. Binary SHA256 matched the official checksum `b738496da01be06bbaf80c688f57ce25acd3849fbb518155f3a88e03ef555aa4`. It was installed in `~/.local/bin` without sudo; a fresh login shell reported v1.39.0.
 - Local self-signed certificate generation and `openssl verify` succeeded. The certificate has DNS SAN `wisecow.local`, and the private key is mode `0600` inside ignored `tls/`. No Kubernetes Secret was created yet.
 - Current host resources: 8 logical CPUs, 7.5 GiB total RAM, 1.3 GiB available RAM, 368 GiB free disk. Minikube was intentionally not started.
 
 ## Not yet verified
 
 - Kubernetes server-side API validation against a running cluster.
-- Minikube installation/startup and live Kubernetes rollout.
+- Minikube startup and live Kubernetes rollout.
 - Ingress/TLS HTTPS behavior.
 - GHCR package-version API inspection returned HTTP 403 because the local token lacks `read:packages`. This does not block anonymous pull of the published image.
 - Automated CD timer activation and end-to-end rollout.
@@ -43,7 +43,7 @@ Only AccuKnox Problem Statement 1 is implemented. Original Wisecow source, READM
 
 ## Current blockers
 
-Available RAM remains 1.3 GiB, below the 4 GiB safety threshold before Minikube startup. Minikube binary installation needs user-authorized sudo. GHCR pulls work anonymously at present; if package visibility changes, use secure `gh auth refresh -s read:packages` without sharing the token. Live Kubernetes, TLS Ingress, and CD cannot be demonstrated until the cluster is running. The user-created repository is already public; no visibility change was made.
+Available RAM was 1.5 GiB on the latest check, below the 4 GiB safety threshold before Minikube startup. GHCR pulls work anonymously at present; if package visibility changes, use secure `gh auth refresh -s read:packages` without sharing the token. Live Kubernetes, TLS Ingress, and CD cannot be demonstrated until the cluster is running. The user-created repository is already public; no visibility change was made.
 
 ## Evidence to add before submission
 

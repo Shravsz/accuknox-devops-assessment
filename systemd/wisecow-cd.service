@@ -3,4 +3,5 @@ Description=Deploy newest successfully built Wisecow image to local Minikube
 
 [Service]
 Type=oneshot
+Environment=PATH=/home/sigmoid/.local/bin:/usr/local/bin:/usr/bin:/bin:/snap/bin
 ExecStart=/home/sigmoid/accuknox-devops-assessment/scripts/cd-poll.sh
