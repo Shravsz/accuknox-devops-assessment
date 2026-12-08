@@ -13,6 +13,7 @@ Only AccuKnox Problem Statement 1 is implemented. Original Wisecow source, READM
 - Local pull-based CD poller and user timer templates; it deploys only the newest successful CI run.
 - Self-signed local TLS generation, Kubernetes Secret creation, and HTTPS verification with explicit certificate trust.
 - Build, smoke-test, deployment, CD, and TLS scripts.
+- A separate read-only GitHub-hosted Kind integration workflow using the existing Kubernetes manifests and shared CD poller. It deploys a published baseline, tests Service and TLS Ingress, then rolls out the newest successful CI image. The cluster and temporary TLS files are deleted after the run; this is not persistent CD.
 
 ## Verified in this workspace
 
@@ -34,6 +35,7 @@ Only AccuKnox Problem Statement 1 is implemented. Original Wisecow source, READM
 ## Not yet verified
 
 - Kubernetes server-side API validation against a running cluster.
+- The new Kind workflow has passed static actionlint validation but has not run remotely yet; no live Kind, TLS, or CD results are claimed here.
 - Minikube startup and live Kubernetes rollout.
 - Ingress/TLS HTTPS behavior.
 - GHCR package-version API inspection returned HTTP 403 because the local token lacks `read:packages`. This does not block anonymous pull of the published image.
@@ -44,6 +46,8 @@ Only AccuKnox Problem Statement 1 is implemented. Original Wisecow source, READM
 ## Current blockers
 
 Available RAM was 1.5 GiB on the latest check, below the 4 GiB safety threshold before Minikube startup. GHCR pulls work anonymously at present; if package visibility changes, use secure `gh auth refresh -s read:packages` without sharing the token. Live Kubernetes, TLS Ingress, and CD cannot be demonstrated until the cluster is running. The user-created repository is already public; no visibility change was made.
+
+The hosted Kind workflow is an alternative for integration evidence while local Minikube is memory-blocked. Its Ingress NGINX controller is pinned to v1.15.1 and used only in the temporary test cluster; upstream has archived that controller repository, so it is not presented as a production ingress strategy.
 
 ## Evidence to add before submission
 

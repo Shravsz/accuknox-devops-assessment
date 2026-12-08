@@ -1,0 +1,63 @@
+name: Temporary Kind Kubernetes integration
+
+on:
+  workflow_run:
+    workflows: ["Build, test, and publish Wisecow"]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read
+  packages: read
+
+concurrency:
+  group: wisecow-kind-integration
+  cancel-in-progress: false
+
+jobs:
+  kind-integration:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TARGET_SHA: ${{ github.event.workflow_run.head_sha }}
+      WISECOW_EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
+      XDG_STATE_HOME: /tmp/wisecow-state-${{ github.run_id }}
+      WISECOW_CLUSTER_DRIVER: kind
+    steps:
+      - name: Check out the published commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      - name: Create isolated Kind cluster
+        uses: helm/kind-action@v1.15.2
+        with:
+          cluster_name: wisecow-ci
+          config: kubernetes/kind-ci.yaml
+          node_image: kindest/node:v1.35.0
+          kubectl_version: v1.35.0
+          wait: 120s
+          ignore_failed_clean: true
+
+      - name: Test published image, Service, TLS Ingress, and CD rollout
+        run: ./scripts/kind-integration.sh
+
+      - name: Capture safe failure diagnostics
+        if: failure()
+        run: |
+          kubectl get nodes -o wide || true
+          kubectl -n wisecow get deployment,pods,service,endpoints,ingress -o wide || true
+          kubectl -n wisecow describe deployment wisecow || true
+          kubectl -n wisecow logs deployment/wisecow --tail=80 || true
+          kubectl -n ingress-nginx get pods -o wide || true
+
+      - name: Delete temporary Kind cluster
+        if: always()
+        run: kind delete cluster --name wisecow-ci || true

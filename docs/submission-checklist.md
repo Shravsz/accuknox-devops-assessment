@@ -2,6 +2,8 @@
 
 Complete the remaining cluster items after the laptop has at least 4 GiB **available** RAM. Minikube is installed and the user-created remote is connected. Keep screenshots free of tokens, private keys, kubeconfig, and other secrets.
 
+The separate GitHub-hosted Kind workflow can provide Kubernetes integration evidence without starting local Minikube. Capture its successful run and job summary if it passes. Its temporary cluster does not replace a persistent deployment demonstration.
+
 - [x] Install the checksum-verified Minikube binary and record `minikube version` (v1.39.0).
 - [ ] Start Minikube, enable the ingress add-on, and record `kubectl get nodes -o wide`.
 - [ ] Run `./scripts/deploy-local.sh wisecow:local`; capture pods Ready, Deployment rollout, Service and endpoints.

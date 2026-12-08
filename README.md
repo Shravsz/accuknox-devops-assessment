@@ -10,15 +10,17 @@ The application uses the fortune-and-cowsay behavior of the original [nyrahul/wi
 flowchart LR
   A[Push to main] --> B[GitHub Actions: build + 3 HTTP smoke requests]
   B --> C[GHCR image tagged sha-COMMIT]
-  C --> D[Local systemd user timer]
-  D --> E[CD poller: successful run only]
-  E --> F[Minikube image load + rollout]
-  G[Browser / curl] --> H[Ingress: HTTPS wisecow.local]
-  H --> I[ClusterIP Service :4499]
-  I --> F
+  C --> D[Temporary Kind workflow on hosted runner]
+  D --> E[Baseline image, CD poller, new image rollout]
+  E --> F[Kind Service + HTTPS Ingress tests]
+  C -. local machine available .-> G[Optional local CD poller + user timer]
+  G --> H[Minikube rollout]
+  I[Local browser / curl] --> J[Minikube Ingress: HTTPS wisecow.local]
+  J --> K[ClusterIP Service :4499]
+  K --> H
 ```
 
-The poller is a pull-based continuous deployment design for a local cluster: every five minutes it checks successful builds and updates the running Deployment. It works only while this laptop, Minikube, user timer, Docker access, and GitHub authentication are available. It is **not activated or verified yet**. No GitHub-hosted runner can directly reach a private laptop cluster without a tunnel or local agent.
+Two paths are intentionally separate. [The Kind workflow](.github/workflows/kubernetes-integration.yml) creates an isolated cluster on a GitHub-hosted runner after successful main-branch publication, runs live tests, and deletes it. It is **temporary integration testing, not a persistent deployment**. The optional local poller checks successful builds and updates Minikube; it works only while this laptop, Minikube, a user timer, Docker, and GitHub authentication are available. The timer is **not activated**. A GitHub-hosted runner cannot directly reach the private laptop cluster without a tunnel or local agent.
 
 ## Prerequisites
 
@@ -66,6 +68,12 @@ The TLS script creates a 30-day self-signed certificate for `wisecow.local` with
 ## CI and local continuous deployment
 
 The workflow at `.github/workflows/ci.yml` builds and tests on pull requests and main pushes. Successful main builds publish `ghcr.io/shravsz/accuknox-devops-assessment:sha-<40-character-commit>` using the built-in `GITHUB_TOKEN` with `packages: write`. It does not publish on pull requests. [Initial run 48106000636](https://github.com/Shravsz/accuknox-devops-assessment/actions/runs/48106000636) passed both build-and-test and publish jobs for commit `fd009f85c37e8d1d07274a7f10a3f06e04ea3682`. That exact GHCR image was independently pulled anonymously and passed the local smoke test. The package-version API still denies the local `gh` token because it lacks `read:packages`, but this does not block anonymous pulls while this package remains public.
+
+### Hosted Kubernetes integration test
+
+After a successful `main` push build, the separate [Kind workflow](.github/workflows/kubernetes-integration.yml) checks out that exact commit with read-only permissions. It creates a disposable Kubernetes v1.35 cluster, deploys a known published baseline image using the existing manifests, and checks nodes, pod readiness, Service endpoints, non-root execution, and repeated HTTP responses. It installs a pinned Ingress NGINX Kind manifest, generates a one-day self-signed certificate only on the runner, and verifies HTTPS with explicit certificate trust and hostname validation. Finally it runs the shared [CD poller](scripts/cd-poll.sh) in Kind mode against the newly published commit-tagged image and verifies a new Pod and post-rollout HTTPS response. The workflow writes safe evidence to Actions logs and the job summary, then deletes the cluster. Private key and kubeconfig are never uploaded. Ingress NGINX is archived upstream, so this pinned controller is for short-lived assessment tests only, not a production recommendation.
+
+The Kind test exercises the real image-loading and rollout path of the poller, but its cluster is deleted after each run. It does **not** prove that the optional local systemd timer is running or that Minikube is continuously deployed.
 
 To activate local CD **after** Minikube is running, GHCR access works, and you approve installation of a persistent user timer:
 
