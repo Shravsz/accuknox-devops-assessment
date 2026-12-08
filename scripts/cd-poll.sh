@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Poll-based CD: runs on the machine hosting Minikube. No inbound connection
+# or persistent GitHub Actions runner is required.
+REPO='Shravsz/accuknox-devops-assessment'
+IMAGE='ghcr.io/shravsz/accuknox-devops-assessment'
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/wisecow-cd"
+STATE_FILE="$STATE_DIR/deployed-sha"
+
+test "$(minikube status --format '{{.Host}}')" = Running
+RUN="$(gh run list --repo "$REPO" --workflow ci.yml --branch main --event push \
+  --status success --limit 1 --json headSha --jq '.[0].headSha // empty')"
+[[ "$RUN" =~ ^[0-9a-f]{40}$ ]] || { echo 'No successful CI image found.' >&2; exit 1; }
+if [[ -f "$STATE_FILE" ]] && [[ "$(<"$STATE_FILE")" == "$RUN" ]]; then
+  printf 'Already deployed %s\n' "$RUN"
+  exit 0
+fi
+
+TAG="$IMAGE:sha-$RUN"
+DOCKER_CONFIG_DIR="$(mktemp -d)"
+cleanup() { rm -f "$DOCKER_CONFIG_DIR/config.json"; rmdir "$DOCKER_CONFIG_DIR"; }
+trap cleanup EXIT
+export DOCKER_CONFIG="$DOCKER_CONFIG_DIR"
+gh auth token | docker login ghcr.io --username Shravsz --password-stdin >/dev/null
+docker pull "$TAG"
+minikube image load "$TAG"
+kubectl -n wisecow set image deployment/wisecow "wisecow=$TAG"
+kubectl -n wisecow rollout status deployment/wisecow --timeout=180s
+mkdir -p "$STATE_DIR"
+printf '%s\n' "$RUN" > "$STATE_FILE"
+printf 'Deployed %s\n' "$TAG"

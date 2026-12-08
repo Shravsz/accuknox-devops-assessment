@@ -1,0 +1,10 @@
+# Explicit build-context allowlist: only the Dockerfile and exact source files
+# needed by COPY are sent to the daemon. This excludes the assessment PDF,
+# .git, .aws, .codex, .agents, kubeconfig, TLS keys and future local files.
+*
+!Dockerfile
+!app/
+!app/wisecow-handler.sh
+!wisecow-source/
+!wisecow-source/wisecow.sh
+!wisecow-source/LICENSE

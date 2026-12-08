@@ -1,0 +1,55 @@
+# Assessment source PDF - keep local and never commit it.
+Accuknox-DevOps-Trainee-Practical-Assessment_2024.pdf
+
+# Secrets and local credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+*.kubeconfig
+kubeconfig
+kubeconfig*
+.kube/
+.netrc
+.npmrc
+*.token
+*.secret
+id_rsa
+id_ed25519
+*credentials*
+
+# Local certificates and generated TLS material
+tls/
+certs/
+
+# Local tooling and temporary files
+.idea/
+.vscode/*.log
+.aws/
+.codex/
+.agents/
+tmp/
+*.log
+*.swp
+*.swo
+
+# Python/cache artifacts that may appear during source inspection
+__pycache__/
+*.py[cod]
+.pytest_cache/
+venv/
+.venv/
+
+# Node/package manager artifacts if the source uses them
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS/editor files
+.DS_Store
+Thumbs.db

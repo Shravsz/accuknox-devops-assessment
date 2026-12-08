@@ -1,0 +1,6 @@
+[Unit]
+Description=Deploy newest successfully built Wisecow image to local Minikube
+
+[Service]
+Type=oneshot
+ExecStart=/home/sigmoid/accuknox-devops-assessment/scripts/cd-poll.sh
