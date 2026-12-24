@@ -17,7 +17,7 @@ Both use the same exit codes, so cron or another script can act on the result:
 
 ## Setup
 
-You need Python 3.10 or newer; the scripts are tested on 3.12.
+You need Python 3.10 or newer; the scripts are tested on 3.12. On Ubuntu and Debian, `venv` is a separate package: if creating the environment fails, run `sudo apt install python3-venv` first.
 
 ```bash
 cd scripts/monitoring
