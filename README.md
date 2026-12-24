@@ -119,7 +119,7 @@ Without `--cacert` the first request fails, as it should: only clients that choo
 
 **The kind cluster is temporary.** It lives inside the GitHub runner and is deleted when the job ends. It proves on every commit that the published image deploys and works, but it does not leave a running site behind. GitHub's runners cannot reach a cluster on a laptop, and a self-hosted runner on a public repository could let strangers' pull requests run code on it.
 
-To deploy to a real cluster, add a repository secret named `KUBE_CONFIG` with a kubeconfig for it. The cluster must be reachable from the internet and already have cert-manager and Traefik, with the HTTPS redirect from [cluster/traefik-values.yaml](cluster/traefik-values.yaml). This job has not been run, because no such cluster exists yet.
+To deploy to a real cluster, add a repository secret named `KUBE_CONFIG` with a kubeconfig for it. The cluster must be reachable from the internet and already have cert-manager and Traefik, with the HTTPS redirect from [cluster/traefik-values.yaml](cluster/traefik-values.yaml). **This job has not been tested against a real cluster**, because there isn't one yet.
 
 GitHub Actions are pinned to full commit SHAs. The base image, kind node, and scan and lint tools are pinned by digest. Only the `push` job can write to the registry.
 
@@ -142,6 +142,8 @@ GitHub Actions are pinned to full commit SHAs. The base image, kind node, and sc
 
 Traefik's default retry made no real difference (27 of 100 at 20 simultaneous requests). It only retries requests that were never sent, and Wisecow resets the connection after that, so the middleware also retries on status 502.
 
+Repeating a request that may already have reached the app is not safe in general: a payment could be taken twice. It is acceptable here because Wisecow only answers simple GET requests and changes nothing. Traefik does not retry POST or PATCH.
+
 **HTTP probes, never `tcpSocket`.** A TCP probe connects and hangs up, which uses up the one waiting response, and the next real client gets an empty reply. The failure thresholds are high because a busy pod can reset a probe too.
 
 **Traefik, not ingress-nginx.** The community ingress-nginx controller was retired in March 2026 and no longer gets security fixes. Traefik is maintained and works with the standard Ingress API.
@@ -151,11 +153,11 @@ Traefik's default retry made no real difference (27 of 100 at 20 simultaneous re
 ## Known limitations
 
 - **The retry hides the concurrency limit; it does not remove it.** Requests queue, so they get slower as traffic grows, and some can still fail at around 100 at once.
-- **Updates are not perfectly seamless.** With 4 clients sending requests non-stop, 6 of 614 requests (about 1%) got a 502 during a rolling update. Most of that comes from the concurrency limit: without any update it was 2 of 322.
+- **A few requests fail under constant load, even with the retry.** With 4 clients sending requests non-stop, about 0.6% got a 502 (2 of 322). During a rolling update it was about 1% (6 of 614), so updates are not strictly zero-downtime.
 - The hop from Traefik to the pods is not encrypted.
 - Wisecow's responses have no `Content-Type` header, which is upstream behaviour.
 - Debian packages are not pinned to exact versions, because Debian removes old versions from its mirrors.
-- Trivy reports HIGH vulnerabilities in Debian packages. They do not fail the build.
+- Trivy found 0 CRITICAL and 55 HIGH vulnerabilities on 2026-12-24. None of the 55 had a fix available from Debian. New ones appear over time; the `build` job's log has the latest scan.
 - The cluster has a single node, so two replicas protect against a pod failure but not a node failure.
 
 ## Troubleshooting
