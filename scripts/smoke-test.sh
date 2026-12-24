@@ -21,7 +21,8 @@ printf '%s\n' "$body"
 
 test "$(docker exec "$NAME" id -u)" = 10001
 echo 'PASS runs as UID 10001 (non-root)'
-docker exec "$NAME" cat /proc/1/cmdline | tr '\0' ' ' | grep -Fq 'tini -- /usr/local/bin/wisecow.sh'
+pid1="$(docker exec "$NAME" cat /proc/1/cmdline | tr '\0' ' ')"
+[[ "$pid1" == *'tini -- /usr/local/bin/wisecow.sh'* ]]
 echo 'PASS tini is PID 1 and runs the original wisecow.sh'
 
 docker stop --timeout 10 "$NAME" >/dev/null

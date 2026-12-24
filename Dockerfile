@@ -7,6 +7,9 @@ ENV PATH="/usr/games:${PATH}"
 # netcat-openbsd: wisecow.sh uses `nc -N`, which netcat-traditional does not have.
 # fortunes-min:   the quotes themselves; fortune-mod is only the program.
 # tini:           PID 1, so SIGTERM stops the container at once.
+# Package versions are not pinned: Debian removes old versions from its mirrors,
+# so an exact pin would break the build at the next security update.
+# hadolint ignore=DL3008
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         cowsay \
