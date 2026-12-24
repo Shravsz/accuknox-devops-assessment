@@ -1,6 +1,9 @@
+# The 00- prefix makes `kubectl apply -f k8s/` create the namespace first.
 apiVersion: v1
 kind: Namespace
 metadata:
   name: wisecow
   labels:
     app.kubernetes.io/name: wisecow
+    # Reject any pod here that breaks the strictest Pod Security Standard.
+    pod-security.kubernetes.io/enforce: restricted

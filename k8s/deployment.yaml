@@ -6,10 +6,14 @@ metadata:
   labels:
     app.kubernetes.io/name: wisecow
 spec:
-  replicas: 1
+  replicas: 2
   revisionHistoryLimit: 3
   strategy:
-    type: Recreate
+    type: RollingUpdate
+    rollingUpdate:
+      # Never drop below 2 ready pods: start a new one before stopping an old one.
+      maxUnavailable: 0
+      maxSurge: 1
   selector:
     matchLabels:
       app.kubernetes.io/name: wisecow
@@ -18,33 +22,55 @@ spec:
       labels:
         app.kubernetes.io/name: wisecow
     spec:
-      terminationGracePeriodSeconds: 10
+      # wisecow.sh never calls the Kubernetes API, so give it no API token.
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 20
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
         runAsGroup: 10001
+        # Makes the emptyDir below writable by our non-root user.
+        fsGroup: 10001
         seccompProfile:
           type: RuntimeDefault
       containers:
         - name: wisecow
-          image: wisecow:local
+          # scripts/deploy.sh replaces this with an exact commit image.
+          image: ghcr.io/shravsz/accuknox-devops-assessment:latest
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
               containerPort: 4499
               protocol: TCP
+          # Use HTTP probes only, never tcpSocket. wisecow.sh prepares one response
+          # and hands it to one connection. A tcpSocket probe connects and hangs up
+          # without a request, which uses up that turn: the next real client got an
+          # empty reply (curl error 52) when we tested it.
+          #
+          # Timings are relaxed because the server handles one connection at a time,
+          # so a probe may have to wait behind real traffic.
           readinessProbe:
             httpGet:
-              path: /healthz
+              path: /
               port: http
             initialDelaySeconds: 2
             periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          # Slower than readiness: a busy pod should leave the Service, not restart.
           livenessProbe:
             httpGet:
-              path: /healthz
+              path: /
               port: http
-            initialDelaySeconds: 10
-            periodSeconds: 20
+            initialDelaySeconds: 15
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 5
+          lifecycle:
+            preStop:
+              # Keep serving while the ingress learns that this pod is going away.
+              sleep:
+                seconds: 5
           resources:
             requests:
               cpu: 25m
@@ -58,9 +84,10 @@ spec:
             capabilities:
               drop: ["ALL"]
           volumeMounts:
-            - name: tmp
-              mountPath: /tmp
+            # The only writable path. wisecow.sh creates its FIFO here.
+            - name: work
+              mountPath: /work
       volumes:
-        - name: tmp
+        - name: work
           emptyDir:
-            sizeLimit: 16Mi
+            sizeLimit: 1Mi
