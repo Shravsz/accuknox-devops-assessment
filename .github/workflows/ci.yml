@@ -2,11 +2,19 @@ name: CI/CD
 
 # Pull request:  lint + build (test and scan the image, publish nothing)
 # Push to main:  lint + build -> push -> deploy-kind -> deploy-persistent (optional)
+# Changes to only the monitoring scripts skip this workflow: they are not part
+# of the Wisecow image. monitoring.yml tests them.
 on:
   pull_request:
     branches: [main]
+    paths-ignore:
+      - scripts/monitoring/**
+      - .github/workflows/monitoring.yml
   push:
     branches: [main]
+    paths-ignore:
+      - scripts/monitoring/**
+      - .github/workflows/monitoring.yml
 
 # Default for every job. Only the push job gets more.
 permissions:
