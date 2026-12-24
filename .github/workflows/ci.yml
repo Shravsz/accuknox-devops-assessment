@@ -86,7 +86,11 @@ jobs:
             docker tag wisecow:ci "$repo:$tag"
             docker push "$repo:$tag"
           done
-          echo "image=$repo:sha-$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          # Deploy by digest: a tag can be moved later, a digest cannot.
+          digest="$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$repo:sha-$GITHUB_SHA" |
+            awk -F@ -v repo="$repo" '$1 == repo { print $2; exit }')"
+          [[ "$digest" == sha256:* ]]
+          echo "image=$repo:sha-$GITHUB_SHA@$digest" >> "$GITHUB_OUTPUT"
       # A job-level `if` cannot read secrets, so pass on a yes/no answer instead.
       - name: Is a persistent cluster configured?
         id: kubeconfig
@@ -121,11 +125,14 @@ jobs:
         run: ./scripts/deploy.sh "$IMAGE"
       - name: Test HTTPS, cowsay output and redirect
         run: ./scripts/verify.sh
-      - name: Check the running image and restarts
+      - name: Check the running digest and restarts
         run: |
-          pods="$(kubectl -n wisecow get pods -o jsonpath='{range .items[*]}{.spec.containers[0].image}{" restarts="}{.status.containerStatuses[0].restartCount}{"\n"}{end}')"
-          echo "$pods"
-          [[ "$(sort -u <<<"$pods")" == "$IMAGE restarts=0" ]]
+          # imageID is what the node really runs, not what we asked for.
+          pods="$(kubectl -n wisecow get pods -o jsonpath='{range .items[*]}{.status.containerStatuses[0].imageID}{" restarts="}{.status.containerStatuses[0].restartCount}{"\n"}{end}')"
+          echo "pushed:  ${IMAGE#*@}"
+          echo "running: $pods"
+          [[ "$(sort -u <<<"$pods")" == *"@${IMAGE#*@} restarts=0" ]]
+          [[ "$(sort -u <<<"$pods" | wc -l)" == 1 ]]
           echo "Deployed \`$IMAGE\` to a temporary kind cluster and verified HTTPS." >> "$GITHUB_STEP_SUMMARY"
       - name: Diagnostics
         if: failure()
