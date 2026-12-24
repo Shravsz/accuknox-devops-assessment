@@ -4,6 +4,8 @@
 
 AccuKnox DevOps Trainee Practical Assessment, Problem Statement 1.
 
+**Problem Statement 2**, system and application health checks in Python, is in [scripts/monitoring/](scripts/monitoring/README.md). Changes to only those scripts don't rebuild or redeploy Wisecow.
+
 [Wisecow](https://github.com/nyrahul/wisecow) is a tiny Bash web server that answers every request with a cow saying a random fortune. This repository packages the original, unmodified script in a container, runs it on Kubernetes behind HTTPS, and builds, scans, publishes and deploys it on every push to `main`.
 
 ## Requirements
@@ -17,6 +19,8 @@ AccuKnox DevOps Trainee Practical Assessment, Problem Statement 1.
 | GitHub Actions: build and push the image | [ci.yml](.github/workflows/ci.yml), jobs `build` and `push` |
 | Challenge: automatic deployment after a successful build | [ci.yml](.github/workflows/ci.yml), jobs `deploy-kind` and `deploy-persistent` |
 | Challenge: TLS | [k8s/certificate.yaml](k8s/certificate.yaml), [k8s/ingress.yaml](k8s/ingress.yaml) |
+| Problem Statement 2: System Health Monitoring | [system_health.py](scripts/monitoring/system_health.py) |
+| Problem Statement 2: Application Health Checker | [app_health.py](scripts/monitoring/app_health.py) |
 | Public repository | This one (the PDF also says "private" once; its Access Control section says public) |
 
 ## Architecture
