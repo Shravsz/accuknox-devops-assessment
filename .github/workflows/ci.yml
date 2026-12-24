@@ -1,68 +1,164 @@
-name: Build, test, and publish Wisecow
+name: CI/CD
 
+# Pull request:  lint + build (test and scan the image, publish nothing)
+# Push to main:  lint + build -> push -> deploy-kind -> deploy-persistent (optional)
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
-  workflow_dispatch:
+  push:
+    branches: [main]
 
+# Default for every job. Only the push job gets more.
 permissions:
   contents: read
 
 concurrency:
-  group: wisecow-ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.ref }}
+  # A new commit replaces an unfinished pull request run, but never interrupts
+  # a push or deployment on main.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build-and-test:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
-      - name: Check out source
-        uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: hadolint, shellcheck, actionlint, kubeconform
+        run: ./scripts/lint.sh
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
-      - name: Build image for smoke test
-        run: ./scripts/build.sh wisecow:ci
-
-      - name: Exercise repeated HTTP requests and inspect logs
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build image
+        run: |
+          ./scripts/build.sh wisecow:ci \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA"
+      - name: Smoke test the container
         run: ./scripts/smoke-test.sh wisecow:ci
-
-  publish:
-    needs: build-and-test
-    if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - name: Check out source
-        uses: actions/checkout@v6
+      - name: Trivy scan (fails on fixable CRITICAL)
+        run: ./scripts/scan.sh wisecow:ci
+      # Hand the tested image to the push job, so what we publish is exactly what
+      # was tested and scanned. This job never needs registry write access.
+      - name: Save image
+        if: github.event_name == 'push'
+        run: docker save wisecow:ci | gzip > image.tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push'
         with:
-          persist-credentials: false
+          name: image
+          path: image.tar.gz
+          retention-days: 1
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
-      - name: Log in to GHCR
-        uses: docker/login-action@v4
+  push:
+    needs: [lint, build]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    outputs:
+      image: ${{ steps.push.outputs.image }}
+      has_kubeconfig: ${{ steps.kubeconfig.outputs.present }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push commit and latest tags
+        id: push
+        run: |
+          # Registry names must be lowercase; the repository owner is not.
+          repo="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker load < image.tar.gz
+          for tag in "sha-$GITHUB_SHA" latest; do
+            docker tag wisecow:ci "$repo:$tag"
+            docker push "$repo:$tag"
+          done
+          echo "image=$repo:sha-$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+      # A job-level `if` cannot read secrets, so pass on a yes/no answer instead.
+      - name: Is a persistent cluster configured?
+        id: kubeconfig
+        env:
+          PRESENT: ${{ secrets.KUBE_CONFIG != '' }}
+        run: echo "present=$PRESENT" >> "$GITHUB_OUTPUT"
 
-      - name: Publish immutable commit tag
-        uses: docker/build-push-action@v7
+  # Proves on every commit that the published image deploys and serves HTTPS.
+  # The cluster lives inside this runner and disappears with it.
+  deploy-kind:
+    needs: push
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      IMAGE: ${{ needs.push.outputs.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          context: .
-          push: true
-          tags: ghcr.io/shravsz/accuknox-devops-assessment:sha-${{ github.sha }}
-          labels: |
-            org.opencontainers.image.source=https://github.com/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
+          persist-credentials: false
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          version: v0.33.0
+          kubectl_version: v1.36.4
+          cluster_name: wisecow
+          config: cluster/kind-config.yaml
+      - name: Install Traefik and cert-manager
+        run: ./scripts/install-platform.sh
+      - name: Deploy the image from this run
+        run: ./scripts/deploy.sh "$IMAGE"
+      - name: Test HTTPS, cowsay output and redirect
+        run: ./scripts/verify.sh
+      - name: Check the running image and restarts
+        run: |
+          pods="$(kubectl -n wisecow get pods -o jsonpath='{range .items[*]}{.spec.containers[0].image}{" restarts="}{.status.containerStatuses[0].restartCount}{"\n"}{end}')"
+          echo "$pods"
+          [[ "$(sort -u <<<"$pods")" == "$IMAGE restarts=0" ]]
+          echo "Deployed \`$IMAGE\` to a temporary kind cluster and verified HTTPS." >> "$GITHUB_STEP_SUMMARY"
+      - name: Diagnostics
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide || true
+          kubectl -n wisecow describe pods,certificates,ingress || true
+          kubectl -n wisecow get events --sort-by=.lastTimestamp || true
+          kubectl -n wisecow logs -l app.kubernetes.io/name=wisecow --prefix --tail=100 || true
+          kubectl -n traefik logs deployment/traefik --tail=100 || true
+          kubectl -n cert-manager logs deployment/cert-manager --tail=100 || true
+
+  # Optional: a real, long-lived cluster. Skipped unless the KUBE_CONFIG secret
+  # exists. That cluster must already have Traefik and cert-manager.
+  deploy-persistent:
+    needs: [push, deploy-kind]
+    if: needs.push.outputs.has_kubeconfig == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      IMAGE: ${{ needs.push.outputs.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/setup-kubectl@bda439f5f36b99b262ebdcd3613869bddb064c8e # v5.2.0
+        with:
+          version: v1.36.4
+      - name: Deploy
+        env:
+          KUBE_CONFIG: ${{ secrets.KUBE_CONFIG }}
+        run: |
+          umask 077
+          export KUBECONFIG="$RUNNER_TEMP/kubeconfig"
+          trap 'rm -f "$KUBECONFIG"' EXIT
+          printf '%s' "$KUBE_CONFIG" > "$KUBECONFIG"
+          ./scripts/deploy.sh "$IMAGE"
