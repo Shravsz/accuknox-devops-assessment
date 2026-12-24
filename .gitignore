@@ -37,6 +37,9 @@ tmp/
 *.swp
 *.swo
 
+# Default log file of scripts/monitoring/system_health.py
+system_health.log
+
 # Python/cache artifacts that may appear during source inspection
 __pycache__/
 *.py[cod]

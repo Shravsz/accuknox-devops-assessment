@@ -1,0 +1,5 @@
+-r requirements.txt
+mypy==2.5.0
+pytest==9.2.0
+ruff==0.17.8
+types-psutil==7.2.2.20261223
