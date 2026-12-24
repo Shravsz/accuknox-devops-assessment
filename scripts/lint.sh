@@ -22,8 +22,16 @@ echo '== actionlint'
 docker run --rm -v "$PWD:/repo:ro" -w /repo "$ACTIONLINT" -color
 
 echo '== kubeconform'
-docker run --rm -v "$PWD/k8s:/k8s:ro" "$KUBECONFORM" \
-  -strict -summary -verbose -kubernetes-version "$KUBERNETES_VERSION" \
-  -schema-location default -schema-location "$CRD_SCHEMAS" /k8s
+# kubeconform downloads schemas and sometimes stalls. Retry only when it times
+# out (exit code 124); a validation error still fails at once.
+for attempt in 1 2 3; do
+  code=0
+  timeout 30 docker run --rm --init -v "$PWD/k8s:/k8s:ro" "$KUBECONFORM" \
+    -strict -summary -verbose -kubernetes-version "$KUBERNETES_VERSION" \
+    -schema-location default -schema-location "$CRD_SCHEMAS" /k8s || code=$?
+  [[ "$code" == 124 ]] || break
+  echo "kubeconform timed out (attempt $attempt of 3)" >&2
+done
+[[ "$code" == 0 ]] || exit "$code"
 
 echo 'PASS all linters'
