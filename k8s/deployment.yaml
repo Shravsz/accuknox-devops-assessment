@@ -47,8 +47,9 @@ spec:
           # without a request, which uses up that turn: the next real client got an
           # empty reply (curl error 52) when we tested it.
           #
-          # Timings are relaxed because the server handles one connection at a time,
-          # so a probe may have to wait behind real traffic.
+          # The server handles one connection at a time, so under load a probe can be
+          # reset just like a client. The failure thresholds are high on purpose:
+          # with 3, a burst of traffic took both pods out of the Service at once.
           readinessProbe:
             httpGet:
               path: /
@@ -56,7 +57,7 @@ spec:
             initialDelaySeconds: 2
             periodSeconds: 10
             timeoutSeconds: 5
-            failureThreshold: 3
+            failureThreshold: 6
           # Slower than readiness: a busy pod should leave the Service, not restart.
           livenessProbe:
             httpGet:
@@ -76,7 +77,8 @@ spec:
               cpu: 25m
               memory: 32Mi
             limits:
-              cpu: 250m
+              # One full core: 250m throttled cowsay and slowed every response.
+              cpu: "1"
               memory: 128Mi
           securityContext:
             allowPrivilegeEscalation: false

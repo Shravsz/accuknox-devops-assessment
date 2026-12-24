@@ -1,0 +1,15 @@
+# wisecow.sh serves one connection at a time and resets the others. Traefik turns
+# each reset into a 502, so this retries those requests a moment later.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: retry
+  namespace: wisecow
+spec:
+  retry:
+    attempts: 10
+    initialInterval: 100ms
+    # Needed: by default Traefik only retries if the request was never sent, but
+    # wisecow resets the connection after that point. Safe here because Traefik
+    # does not retry POST or PATCH, and a GET to wisecow changes nothing.
+    status: ["502"]
