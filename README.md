@@ -2,11 +2,12 @@
 
 [![CI/CD](https://github.com/Shravsz/accuknox-devops-assessment/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Shravsz/accuknox-devops-assessment/actions/workflows/ci.yml)
 
-AccuKnox DevOps Trainee Practical Assessment, Problem Statement 1.
+AccuKnox DevOps Trainee Practical Assessment, Problem Statements 1 and 2.
 
-**Problem Statement 2**, system and application health checks in Python, is in [scripts/monitoring/](scripts/monitoring/README.md). Changes to only those scripts don't rebuild or redeploy Wisecow.
+- **Problem Statement 1**, Wisecow on Kubernetes, is described on this page.
+- **Problem Statement 2**, system and application health checks in Python, is in [scripts/monitoring/](scripts/monitoring/README.md).
 
-[Wisecow](https://github.com/nyrahul/wisecow) is a tiny Bash web server that answers every request with a cow saying a random fortune. This repository packages the original, unmodified script in a container, runs it on Kubernetes behind HTTPS, and builds, scans, publishes and deploys it on every push to `main`.
+[Wisecow](https://github.com/nyrahul/wisecow) is a tiny Bash web server that answers every request with a cow saying a random fortune. This repository packages the original, unmodified script in a container, runs it on Kubernetes behind HTTPS, and builds, scans, publishes and deploys it on pushes to `main`, except those that [change only the monitoring files](#cicd).
 
 ## Requirements
 
@@ -57,7 +58,9 @@ scripts/deploy.sh           Deploy one exact image and wait until it is ready
 scripts/verify.sh           Test HTTPS, cow output and the redirect
 scripts/load-test.sh        Send bursts of simultaneous requests
 scripts/build.sh, smoke-test.sh, scan.sh, lint.sh
-.github/workflows/ci.yml    The pipeline; it runs these same scripts
+scripts/monitoring/         Problem Statement 2: health check scripts, tests and README
+.github/workflows/ci.yml    The Wisecow pipeline; it runs the shell scripts above
+.github/workflows/monitoring.yml  Lints and tests scripts/monitoring/
 ```
 
 ## Run it locally
@@ -113,6 +116,8 @@ Without `--cacert` the first request fails, as it should: only clients that choo
 
 ## CI/CD
 
+[ci.yml](.github/workflows/ci.yml) builds and deploys Wisecow. It runs on pull requests and on pushes to `main`, except when the only files changed are in `scripts/monitoring/` or are `monitoring.yml`, because they are not part of the image. [monitoring.yml](.github/workflows/monitoring.yml) lints and tests those files instead. The jobs in `ci.yml`:
+
 | Job | Runs on | What it does |
 |---|---|---|
 | `lint` | PR and push | hadolint, shellcheck, actionlint, kubeconform |
@@ -121,7 +126,7 @@ Without `--cacert` the first request fails, as it should: only clients that choo
 | `deploy-kind` | after `push` | Creates a kind cluster, deploys that commit's image, and tests HTTPS, cow output and the redirect |
 | `deploy-persistent` | after `deploy-kind` | Deploys to a long-lived cluster, only if the `KUBE_CONFIG` secret exists |
 
-**The kind cluster is temporary.** It lives inside the GitHub runner and is deleted when the job ends. It proves on every commit that the published image deploys and works, but it does not leave a running site behind. GitHub's runners cannot reach a cluster on a laptop, and a self-hosted runner on a public repository could let strangers' pull requests run code on it.
+**The kind cluster is temporary.** It lives inside the GitHub runner and is deleted when the job ends. Each time the pipeline runs on `main`, it proves that the published image deploys and works, but it does not leave a running site behind. GitHub's runners cannot reach a cluster on a laptop, and a self-hosted runner on a public repository could let strangers' pull requests run code on it.
 
 To deploy to a real cluster, add a repository secret named `KUBE_CONFIG` with a kubeconfig for it. The cluster must be reachable from the internet and already have cert-manager and Traefik, with the HTTPS redirect from [cluster/traefik-values.yaml](cluster/traefik-values.yaml). **This job has not been tested against a real cluster**, because there isn't one yet.
 
