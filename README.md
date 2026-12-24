@@ -1,100 +1,178 @@
 # Wisecow on Kubernetes
 
-AccuKnox DevOps Trainee Practical Assessment - Problem Statement 1 only.
+[![CI/CD](https://github.com/Shravsz/accuknox-devops-assessment/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Shravsz/accuknox-devops-assessment/actions/workflows/ci.yml)
 
-The application uses the fortune-and-cowsay behavior of the original [nyrahul/wisecow](https://github.com/nyrahul/wisecow) Bash server at commit `32b220c9deecb46d621f6c849599d838b39ad488`. Its source and Apache-2.0 license are preserved unchanged in `wisecow-source/`. A small production HTTP adapter in `app/wisecow-handler.sh` serves the responses reliably under `socat`; the original script remains available for attribution and inspection. The assessment PDF is deliberately not committed or sent to Docker.
+AccuKnox DevOps Trainee Practical Assessment, Problem Statement 1.
+
+[Wisecow](https://github.com/nyrahul/wisecow) is a tiny Bash web server that answers every request with a cow saying a random fortune. This repository packages the original, unmodified script in a container, runs it on Kubernetes behind HTTPS, and builds, scans, publishes and deploys it on every push to `main`.
+
+## Requirements
+
+| Requirement from the PDF | Where |
+|---|---|
+| Wisecow source code | [wisecow-source/](wisecow-source/), identical to upstream commit `32b220c` |
+| Dockerfile | [Dockerfile](Dockerfile) |
+| Kubernetes manifests | [k8s/](k8s/) |
+| Exposed as a Kubernetes Service | [k8s/service.yaml](k8s/service.yaml) |
+| GitHub Actions: build and push the image | [ci.yml](.github/workflows/ci.yml), jobs `build` and `push` |
+| Challenge: automatic deployment after a successful build | [ci.yml](.github/workflows/ci.yml), jobs `deploy-kind` and `deploy-persistent` |
+| Challenge: TLS | [k8s/certificate.yaml](k8s/certificate.yaml), [k8s/ingress.yaml](k8s/ingress.yaml) |
+| Public repository | This one (the PDF also says "private" once; its Access Control section says public) |
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  A[Push to main] --> B[GitHub Actions: build + 3 HTTP smoke requests]
-  B --> C[GHCR image tagged sha-COMMIT]
-  C --> D[Temporary Kind workflow on hosted runner]
-  D --> E[Baseline image, CD poller, new image rollout]
-  E --> F[Kind Service + HTTPS Ingress tests]
-  C -. local machine available .-> G[Optional local CD poller + user timer]
-  G --> H[Minikube rollout]
-  I[Local browser / curl] --> J[Minikube Ingress: HTTPS wisecow.local]
-  J --> K[ClusterIP Service :4499]
-  K --> H
+  subgraph CI["GitHub Actions, on push to main"]
+    lint[lint] --> push
+    build["build, smoke test,<br/>Trivy scan"] --> push["push to GHCR<br/>sha-COMMIT + latest"]
+    push --> kind["deploy-kind<br/>temporary cluster"]
+    kind -.->|only if KUBE_CONFIG exists| persistent["deploy-persistent"]
+  end
+  subgraph Cluster["Kubernetes cluster"]
+    traefik["Traefik<br/>TLS ends here"] -->|HTTP 4499| svc["Service wisecow"]
+    svc --> pod1["Pod"] & pod2["Pod"]
+    cm[cert-manager] -->|Secret wisecow-tls| traefik
+  end
+  client[Client] -->|HTTPS 443| traefik
+  client -->|HTTP 80: 301 to HTTPS| traefik
+  kind --> Cluster
 ```
 
-Two paths are intentionally separate. [The Kind workflow](.github/workflows/kubernetes-integration.yml) creates an isolated cluster on a GitHub-hosted runner after successful main-branch publication, runs live tests, and deletes it. It is **temporary integration testing, not a persistent deployment**. The optional local poller checks successful builds and updates Minikube; it works only while this laptop, Minikube, a user timer, Docker, and GitHub authentication are available. The timer is **not activated**. A GitHub-hosted runner cannot directly reach the private laptop cluster without a tunnel or local agent.
+**TLS ends at the ingress.** Traffic from the client to Traefik is encrypted. The hop from Traefik to the pods, inside the cluster, is plain HTTP.
 
-## Prerequisites
+## Repository layout
 
-- Ubuntu x86-64, Docker daemon usable by your user, Git, `kubectl`, Minikube, `gh`, OpenSSL, and `curl`.
-- At least 4 GiB **available** RAM before starting Minikube. At the latest check, only 1.5 GiB was available, so do not start it yet.
-- The existing [GitHub repository](https://github.com/Shravsz/accuknox-devops-assessment), which GitHub currently reports as **public**. Its visibility was not changed. `gh auth status` succeeds on the host. Do not put tokens into files or chat.
+```text
+Dockerfile                  Image definition
+wisecow-source/             Upstream app, README and license, unmodified
+k8s/                        The app: Deployment, Service, Ingress, certificates, retry
+cluster/                    kind and Traefik settings
+scripts/install-platform.sh Install Traefik and cert-manager
+scripts/deploy.sh           Deploy one exact image and wait until it is ready
+scripts/verify.sh           Test HTTPS, cow output and the redirect
+scripts/load-test.sh        Send bursts of simultaneous requests
+scripts/build.sh, smoke-test.sh, scan.sh, lint.sh
+.github/workflows/ci.yml    The pipeline; it runs these same scripts
+```
 
-### Minikube installation
+## Run it locally
 
-Minikube v1.39.0 was downloaded from the official release, its SHA256 was verified against the matching official checksum, and it was installed without sudo at `~/.local/bin/minikube`. A fresh login shell found it and reported v1.39.0. If your existing terminal does not find it, open a new terminal or run `export PATH="$HOME/.local/bin:$PATH"` there. No cluster was started because RAM is insufficient.
+You need Linux (x86-64), Docker, `kubectl` 1.35 or newer, Helm 4, about 2 GiB of free memory, and ports 80 and 443 free.
 
-Minikube itself must not be started until enough memory is available.
-
-## Local image and test
+You also need **kind v0.33.0 or newer**. kind v0.30.0 creates the cluster but fails to load images into it (`unknown containerd config version`). Check with `kind version`; to install v0.33.0:
 
 ```bash
+curl -fLO https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64
+curl -fsSL https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64.sha256sum | sha256sum -c
+sudo install -m 0755 kind-linux-amd64 /usr/local/bin/kind && rm kind-linux-amd64
+```
+
+Then:
+
+```bash
+git clone https://github.com/Shravsz/accuknox-devops-assessment.git
+cd accuknox-devops-assessment
+
+# 1. Build and test the image
 ./scripts/build.sh wisecow:local
 ./scripts/smoke-test.sh wisecow:local
+
+# 2. Create a cluster and load the image into it
+kind create cluster --name wisecow --config cluster/kind-config.yaml --wait 120s
+kind load docker-image wisecow:local --name wisecow
+
+# 3. Install Traefik and cert-manager, then deploy
+./scripts/install-platform.sh
+./scripts/deploy.sh wisecow:local
+
+# 4. Test it
+./scripts/verify.sh
 ```
 
-The smoke test starts an ephemeral container, performs three HTTP requests, checks the cow output, health endpoint, non-root UID, and container logs, then removes that test container. The original server's FIFO/netcat loop was unreliable for repeated requests in the image; the adapter preserves the content while serving HTTP on port 4499.
+Clean up with `kind delete cluster --name wisecow`.
 
-## Kubernetes deployment
-
-When `free -h` shows at least 4 GiB available and Docker is working:
+## Check TLS yourself
 
 ```bash
-minikube start --driver=docker --cpus=2 --memory=3072mb --disk-size=20g --kubernetes-version=v1.36.0
-minikube addons enable ingress
-./scripts/deploy-local.sh wisecow:local
-kubectl -n wisecow port-forward service/wisecow 4499:4499
+# Save the public CA certificate (not the private key)
+kubectl -n wisecow get secret wisecow-tls -o jsonpath='{.data.ca\.crt}' | base64 -d > /tmp/wisecow-ca.crt
+
+# Trusted HTTPS request: shows the certificate details and a cow
+curl -v --cacert /tmp/wisecow-ca.crt --resolve wisecow.local:443:127.0.0.1 https://wisecow.local/
+
+# HTTP answers with a permanent redirect to HTTPS
+curl -I --resolve wisecow.local:80:127.0.0.1 http://wisecow.local/
 ```
 
-In another terminal, test `curl --fail http://127.0.0.1:4499/`. The Deployment uses a non-root user, dropped Linux capabilities, a read-only root filesystem, a bounded `/tmp` volume, resource requests/limits, and HTTP probes against the adapter's `/healthz` endpoint.
+Without `--cacert` the first request fails, as it should: only clients that choose to trust this CA accept the certificate. To use a browser, add `127.0.0.1 wisecow.local` to `/etc/hosts`; it will show a warning unless you import the CA.
 
-## Local HTTPS demonstration
+## CI/CD
 
-```bash
-./scripts/create-tls.sh
-./scripts/verify-https.sh
-```
+| Job | Runs on | What it does |
+|---|---|---|
+| `lint` | PR and push | hadolint, shellcheck, actionlint, kubeconform |
+| `build` | PR and push | Builds the image, smoke tests it, and scans it. Fixable CRITICAL vulnerabilities fail the build; HIGH ones are only reported |
+| `push` | push to `main` | Publishes the image that was tested, without rebuilding it, as `sha-<commit>` and `latest` |
+| `deploy-kind` | after `push` | Creates a kind cluster, deploys that commit's image, and tests HTTPS, cow output and the redirect |
+| `deploy-persistent` | after `deploy-kind` | Deploys to a long-lived cluster, only if the `KUBE_CONFIG` secret exists |
 
-The TLS script creates a 30-day self-signed certificate for `wisecow.local` with a DNS SAN, installs it as a Kubernetes TLS Secret, then applies the Ingress. The private key and certificate remain in the ignored `tls/` directory. The HTTPS check passes the local certificate explicitly via `--cacert`: this establishes trust for that command without weakening system-wide certificate checks. A browser will not trust the self-signed certificate unless you intentionally add it to that browser's trust store.
+**The kind cluster is temporary.** It lives inside the GitHub runner and is deleted when the job ends. It proves on every commit that the published image deploys and works, but it does not leave a running site behind. GitHub's runners cannot reach a cluster on a laptop, and a self-hosted runner on a public repository could let strangers' pull requests run code on it.
 
-## CI and local continuous deployment
+To deploy to a real cluster, add a repository secret named `KUBE_CONFIG` with a kubeconfig for it. The cluster must be reachable from the internet and already have cert-manager and Traefik, with the HTTPS redirect from [cluster/traefik-values.yaml](cluster/traefik-values.yaml). This job has not been run, because no such cluster exists yet.
 
-The workflow at `.github/workflows/ci.yml` builds and tests on pull requests and main pushes. Successful main builds publish `ghcr.io/shravsz/accuknox-devops-assessment:sha-<40-character-commit>` using the built-in `GITHUB_TOKEN` with `packages: write`. It does not publish on pull requests. [Initial run 48106000636](https://github.com/Shravsz/accuknox-devops-assessment/actions/runs/48106000636) passed both build-and-test and publish jobs for commit `fd009f85c37e8d1d07274a7f10a3f06e04ea3682`. That exact GHCR image was independently pulled anonymously and passed the local smoke test. The package-version API still denies the local `gh` token because it lacks `read:packages`, but this does not block anonymous pulls while this package remains public.
+GitHub Actions are pinned to full commit SHAs. The base image, kind node, and scan and lint tools are pinned by digest. Only the `push` job can write to the registry.
 
-### Hosted Kubernetes integration test
+## Design decisions
 
-After a successful `main` push build, the separate [Kind workflow](.github/workflows/kubernetes-integration.yml) checks out that exact commit with read-only permissions. It creates a disposable Kubernetes v1.35 cluster, deploys a known published baseline image using the existing manifests, and checks nodes, pod readiness, Service EndpointSlices, non-root execution, and repeated HTTP responses. It installs a pinned Ingress NGINX Kind manifest, generates a one-day self-signed certificate only on the runner, and verifies HTTPS with explicit certificate trust and hostname validation. Finally it runs the shared [CD poller](scripts/cd-poll.sh) in Kind mode against the newly published commit-tagged image and verifies a new Pod and post-rollout HTTPS response. The workflow writes safe evidence to Actions logs and the job summary, then deletes the cluster. Private key and kubeconfig are never uploaded. Ingress NGINX is archived upstream, so this pinned controller is for short-lived assessment tests only, not a production recommendation.
+**The original script, unmodified.** The task is to containerize Wisecow, so the image runs upstream's `wisecow.sh` as it is. The container is built around what the script needs:
 
-[Kind run 48111788040](https://github.com/Shravsz/accuknox-devops-assessment/actions/runs/48111788040) passed all these checks: a Ready v1.35.0 node, Ready baseline Deployment/Pod, Service EndpointSlice, three HTTP requests, certificate hostname/trust, HTTPS response, CI-image update from `6bdb882` to `5d8060c`, new Pod, and post-rollout HTTPS response. The first run failed on an immediate post-rollout HTTP 503 despite a Ready Pod; the integration script now waits for EndpointSlice and Ingress propagation with a bounded retry. The passing workflow deleted its Kind cluster. This is evidence of ephemeral integration, **not** an always-running deployment.
+- `nc -N` closes the connection once the response is sent; without it, clients can hang. This flag needs `netcat-openbsd`.
+- The script creates a FIFO (named pipe) in its working directory. The root filesystem is read-only, so `/work` is a small `emptyDir`, the only place the app can write.
+- `tini` runs as PID 1. Without an init the container ignored SIGTERM and was killed after 10 seconds; with one, it stops in about 0.2 seconds.
 
-The Kind test exercises the real image-loading and rollout path of the poller, but its cluster is deleted after each run. It does **not** prove that the optional local systemd timer is running or that Minikube is continuously deployed.
+**One connection at a time, and what the retry does.** The script serves one connection and resets any others. Traefik turns each reset into a 502. A Traefik [retry middleware](k8s/middleware.yaml) sends those requests again. Measured with [scripts/load-test.sh](scripts/load-test.sh) through the HTTPS ingress, 2 replicas on one laptop:
 
-To activate local CD **after** Minikube is running, GHCR access works, and you approve installation of a persistent user timer:
+| Simultaneous requests | Retry | Returned a cow | Slowest |
+|---|---|---|---|
+| 20 | off | 50 of 200 (25%) | 3.2 s |
+| 20 | **on** | **200 of 200** | 2.8 s |
+| 50 | on | 150 of 150 | 5.1 s |
+| 100 | on | 199 of 200 | 6.8 s |
 
-```bash
-gh auth refresh -s read:packages
-mkdir -p ~/.config/systemd/user
-cp systemd/wisecow-cd.service systemd/wisecow-cd.timer ~/.config/systemd/user/
-systemctl --user daemon-reload
-systemctl --user enable --now wisecow-cd.timer
-systemctl --user list-timers wisecow-cd.timer
-```
+Traefik's default retry made no real difference (27 of 100 at 20 simultaneous requests). It only retries requests that were never sent, and Wisecow resets the connection after that, so the middleware also retries on status 502.
 
-The poller (`scripts/cd-poll.sh`) uses a temporary Docker configuration directory, tries an anonymous pull first, and uses a short-lived `gh` token only if a package requires login. It loads an immutable commit tag into Minikube, waits for rollout success, and records the deployed commit locally. No GitHub-hosted workflow receives kubeconfig. Check `journalctl --user -u wisecow-cd.service -n 50` for results. This timer is provided but has **not** been activated.
+**HTTP probes, never `tcpSocket`.** A TCP probe connects and hangs up, which uses up the one waiting response, and the next real client gets an empty reply. The failure thresholds are high because a busy pod can reset a probe too.
 
-## Project documents
+**Traefik, not ingress-nginx.** The community ingress-nginx controller was retired in March 2026 and no longer gets security fixes. Traefik is maintained and works with the standard Ingress API.
 
-- [Assessment checklist](docs/requirements-checklist.md)
-- [Troubleshooting](docs/troubleshooting.md)
-- [Implementation and test report](docs/implementation-report.md)
-- [Final submission and screenshot checklist](docs/submission-checklist.md)
+**A private CA from cert-manager.** `wisecow.local` is not a public domain, so a public CA such as Let's Encrypt cannot issue a certificate for it. cert-manager creates the CA and certificate in the cluster and renews them, so no key is ever in Git.
 
-Do not commit the original assessment PDF, credentials, kubeconfig, or TLS private key. Review `git status --short` and `git diff --cached` before each commit. The PDF itself conflicts on whether the final repository is private or public; the existing user-created repository is public, and this project does not change its visibility.
+## Known limitations
+
+- **The retry hides the concurrency limit; it does not remove it.** Requests queue, so they get slower as traffic grows, and some can still fail at around 100 at once.
+- **Updates are not perfectly seamless.** With 4 clients sending requests non-stop, 6 of 614 requests (about 1%) got a 502 during a rolling update. Most of that comes from the concurrency limit: without any update it was 2 of 322.
+- The hop from Traefik to the pods is not encrypted.
+- Wisecow's responses have no `Content-Type` header, which is upstream behaviour.
+- Debian packages are not pinned to exact versions, because Debian removes old versions from its mirrors.
+- Trivy reports HIGH vulnerabilities in Debian packages. They do not fail the build.
+- The cluster has a single node, so two replicas protect against a pod failure but not a node failure.
+
+## Troubleshooting
+
+| Problem | Check |
+|---|---|
+| `kind load` says `unknown containerd config version` | kind is too old; install v0.33.0 |
+| Cluster creation fails with `port is already allocated` | Something uses port 80 or 443: `sudo ss -ltnp '( sport = :80 or sport = :443 )'` |
+| Docker says `permission denied` on its socket | Add yourself to the `docker` group and log in again. Never `chmod 666` the socket |
+| `ImagePullBackOff` | For local images, run `kind load` again. For GHCR, the package must be public |
+| Pod not Ready | `kubectl -n wisecow describe pods` and `kubectl -n wisecow logs deploy/wisecow` |
+| `mkfifo: Permission denied` in the logs | `/work` is not writable; check `fsGroup` and the `emptyDir` |
+| Service has no endpoints | `kubectl -n wisecow get endpointslices`; the pod labels must match the Service selector |
+| Certificate not Ready | `kubectl -n wisecow describe certificate wisecow-tls` |
+| 503 just after a deployment | Traefik needs a few seconds to see new pods; `verify.sh` waits for this |
+| CI cannot push to GHCR | In the package's settings, this repository needs the Write role |
+
+## Credits
+
+Wisecow is by [nyrahul](https://github.com/nyrahul/wisecow), under the Apache License 2.0, kept in [LICENSE](LICENSE) and [wisecow-source/LICENSE](wisecow-source/LICENSE).
