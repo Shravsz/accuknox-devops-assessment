@@ -1,0 +1,63 @@
+# A small private certificate authority (CA), created inside the cluster.
+# cert-manager generates every key and stores it in a Secret, so no key or
+# certificate is ever committed to Git.
+#
+#   selfsigned Issuer -> wisecow-ca (CA certificate) -> CA Issuer -> wisecow-tls
+#
+# 1. An issuer that can only sign a certificate with that certificate's own key.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: selfsigned
+  namespace: wisecow
+spec:
+  selfSigned: {}
+---
+# 2. The CA certificate. This is what clients choose to trust.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: wisecow-ca
+  namespace: wisecow
+spec:
+  isCA: true
+  commonName: Wisecow Local CA
+  secretName: wisecow-ca
+  duration: 8760h # 1 year
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    name: selfsigned
+    kind: Issuer
+---
+# 3. An issuer that signs with the CA above.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: wisecow-ca
+  namespace: wisecow
+spec:
+  ca:
+    secretName: wisecow-ca
+---
+# 4. The certificate Traefik serves for wisecow.local. Renewed automatically.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: wisecow-tls
+  namespace: wisecow
+spec:
+  secretName: wisecow-tls
+  dnsNames:
+    - wisecow.local
+  duration: 2160h # 90 days
+  renewBefore: 360h # 15 days
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    name: wisecow-ca
+    kind: Issuer

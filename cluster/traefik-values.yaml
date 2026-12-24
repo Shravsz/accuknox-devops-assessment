@@ -1,0 +1,29 @@
+# Settings for the official Traefik Helm chart (version pinned in
+# scripts/install-platform.sh).
+service:
+  spec:
+    type: NodePort
+
+ports:
+  web:
+    nodePort: 30080
+    http:
+      redirections:
+        # Every plain HTTP request gets a permanent redirect to HTTPS.
+        entryPoint:
+          to: websecure
+          scheme: https
+          permanent: true
+  websecure:
+    nodePort: 30443
+
+# One log line per request, including how many retries it needed.
+accessLog:
+  enabled: true
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
